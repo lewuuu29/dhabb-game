@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>قناص الضبان</title>
+<meta name="claude:search" content="لعبة قنص ضبان بالواقع الافتراضي في صحراء وقت الشروق. يصوّب اللاعب على الضبان ويجمع النقاط ويطوّر سلاحه.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/aframe/1.5.0/aframe.min.js"></script>
+<style>html,body{margin:0;height:100%;background:#f2a65a}</style></head><body>
+<a-scene vr-mode-ui="enabled: true" renderer="antialias: true">
+  <a-sky color="#f2a65a"></a-sky>
+  <a-sphere position="18 5 -60" radius="5" material="shader: flat; color: #fff0b8; fog: false"></a-sphere>
+  <a-entity light="type: hemisphere; color: #ffd9b0; groundColor: #7a4a2a; intensity: 1.6"></a-entity>
+  <a-entity light="type: directional; color: #ffc27a; intensity: 1.2" position="3 2 -5"></a-entity>
+  <a-plane rotation="-90 0 0" width="200" height="200" color="#c98d55"></a-plane>
+  <a-entity id="world"></a-entity>
+  <a-entity id="cam" camera look-controls position="0 1.6 0"></a-entity>
+  <a-entity id="hand" laser-controls="hand: right" raycaster="far: 60; objects: .none" line="color: #7a1f0f">
+    <a-box position="0 -0.02 -0.2" width="0.05" height="0.07" depth="0.45" color="#4a2c18"></a-box>
+  </a-entity>
+  <a-plane id="hud" position="0 3.3 -5" width="4" height="1" material="shader: flat; transparent: true"></a-plane>
+</a-scene>
+<script>
+const scene=document.querySelector('a-scene'),world=document.getElementById('world'),hand=document.getElementById('hand');
+const el=(tag,a,p=world)=>{const e=document.createElement(tag);for(const k in a)e.setAttribute(k,a[k]);p.appendChild(e);return e};
+const rnd=(a,b)=>a+Math.random()*(b-a);
+for(let i=0;i<14;i++)el('a-sphere',{position:`${rnd(-45,45)} -2 ${rnd(-55,-30)}`,radius:rnd(3,7),scale:'2 .6 1',color:'#b5743f'});
+for(let i=0;i<8;i++){const t=el('a-entity',{position:`${(i%2?1:-1)*rnd(6,16)} 0 ${rnd(-24,-6)}`});
+  el('a-cylinder',{radius:.12,height:1.6,position:'0 .8 0',color:'#5a3a22'},t);
+  el('a-sphere',{radius:1,scale:'1.4 .45 1.4',position:'0 1.8 0',color:'#6d7a3a'},t)}
+
+let score=0,coins=0,ammo=8,left=60,playing=false,reloading=false,last=0;
+const up={rate:0,mag:0,scope:0},names={rate:'سرعة الإطلاق',mag:'مخزن أكبر',scope:'منظار'};
+const magSize=()=>8+up.mag*4, cost=k=>(up[k]+1)*50;
+
+function paint(plane,lines,bg='#3b2012'){
+  const c=document.createElement('canvas');c.width=512;c.height=128;const x=c.getContext('2d');
+  x.fillStyle=bg;x.fillRect(0,0,512,128);x.fillStyle='#ffe9c4';x.textAlign='center';x.textBaseline='middle';x.direction='rtl';
+  x.font='bold 38px sans-serif';lines.forEach((t,i)=>x.fillText(t,256,128*(i+1)/(lines.length+1),500));
+  const apply=()=>{const m=plane.getObject3D('mesh');m.material.map=new THREE.CanvasTexture(c);m.material.map.colorSpace=THREE.SRGBColorSpace;m.material.needsUpdate=true};
+  plane.getObject3D('mesh')?apply():plane.addEventListener('loaded',apply,{once:true});
+}
+const hud=document.getElementById('hud');
+const button=(pos,fn)=>{const b=el('a-plane',{position:pos,width:1.5,height:.38,material:'shader: flat'});b.fn=fn;return b};
+const start=button('0 2.55 -5',()=>{if(playing)return;playing=true;score=0;left=60;ammo=magSize();start.object3D.visible=false;draw()});
+const shop=Object.keys(up).map((k,i)=>{const b=button(`${(i-1)*1.7} .8 -4.5`,()=>{if(up[k]<3&&coins>=cost(k)){coins-=cost(k);up[k]++;ammo=magSize();draw()}});b.k=k;return b});
+const reload=button('2.6 1.6 -4',()=>doReload());
+function doReload(){if(reloading)return;reloading=true;draw();setTimeout(()=>{ammo=magSize();reloading=false;draw()},1200)}
+function draw(){
+  paint(hud,[`النقاط ${score}   الوقت ${left}   رصيدك ${coins}`,reloading?'جاري التعبئة...':`الطلقات ${ammo} من ${magSize()}`]);
+  shop.forEach(b=>paint(b,[names[b.k],up[b.k]>=3?'مكتمل':`مستوى ${up[b.k]}  السعر ${cost(b.k)}`]));
+  paint(reload,['تعبئة السلاح']);
+}
+paint(start,['ابدأ الجولة'],'#8a2f14');
+
+const dabbs=[];
+function makeDabb(){
+  const d=el('a-entity',{});
+  const parts=[['a-sphere',{radius:.22,scale:'1 .6 1.7',position:'0 .16 0'}],['a-sphere',{radius:.13,position:'0 .24 .42'}],['a-cone',{'radius-bottom':.13,'radius-top':.03,height:.6,rotation:'-90 0 0',position:'0 .12 -.6'}]];
+  d.skin=parts.map(([t,a])=>el(t,a,d));
+  el('a-torus',{radius:.45,'radius-tubular':.08,rotation:'-90 0 0',color:'#6b4020',position:d.getAttribute('position')},d);
+  d.hit=el('a-sphere',{radius:.5,position:'0 .2 0',material:'opacity: 0; transparent: true; depthWrite: false'},d);
+  hide(d);dabbs.push(d);
+}
+function hide(d){d.object3D.visible=false;d.next=performance.now()+rnd(500,3000)}
+function show(d){
+  const z=rnd(-20,-7);d.object3D.position.set(rnd(-8,8),0,z);d.object3D.rotation.y=rnd(-1.5,1.5);
+  d.gold=Math.random()<.1;d.points=d.gold?50:(z<-14?20:10);
+  d.skin.forEach(p=>p.setAttribute('color',d.gold?'#ffd21f':'#5f6b2f'));
+  d.object3D.visible=true;d.until=performance.now()+(d.gold?1400:rnd(2200,4000));
+}
+for(let i=0;i<5;i++)makeDabb();
+
+const ray=new THREE.Raycaster();
+const hits=o=>o.object3D.visible&&ray.intersectObject(o.getObject3D('mesh')).length>0;
+function shoot(){
+  const b=[start,...shop,reload].find(hits);if(b)return b.fn();
+  const now=performance.now();
+  if(!playing||reloading||now-last<600-up.rate*150)return;
+  last=now;ammo--;
+  dabbs.forEach(d=>d.hit.object3D.scale.setScalar(1+up.scope*.25));scene.object3D.updateMatrixWorld();
+  const d=dabbs.find(d=>d.object3D.visible&&ray.intersectObject(d.hit.getObject3D('mesh')).length);
+  if(d){score+=d.points;coins+=d.points;hide(d)}
+  ammo<=0?doReload():draw();
+}
+hand.addEventListener('triggerdown',()=>{
+  const o=new THREE.Vector3(),q=new THREE.Quaternion();hand.object3D.getWorldPosition(o);hand.object3D.getWorldQuaternion(q);
+  const r=hand.getAttribute('raycaster').direction;
+  ray.set(o,new THREE.Vector3(r.x,r.y,r.z).applyQuaternion(q).normalize());shoot();
+});
+scene.addEventListener('loaded',()=>{
+  draw();const cv=scene.canvas;let sx,sy;
+  cv.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY});
+  cv.addEventListener('pointerup',e=>{
+    if(Math.hypot(e.clientX-sx,e.clientY-sy)>8)return;
+    const r=cv.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),scene.camera);shoot();
+  });
+});
+setInterval(()=>{if(!playing)return;if(--left<=0){playing=false;dabbs.forEach(hide);start.object3D.visible=true;paint(start,['العب مرة ثانية'],'#8a2f14')}draw()},1000);
+setInterval(()=>{if(!playing)return;const n=performance.now();dabbs.forEach(d=>{if(d.object3D.visible){if(n>d.until)hide(d)}else if(n>d.next)show(d)})},100);
+</script></body></html>
